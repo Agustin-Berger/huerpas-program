@@ -1,4 +1,4 @@
-import { normalizeCode, unitPriceCents } from './catalog.js'
+import { catalogPriceCents, normalizeCode } from './catalog.js'
 
 const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 })
 
@@ -14,7 +14,7 @@ export function orderEstimate(items, products) {
   let cents = 0
   for (const item of items) {
     const product = byId.get(item.productId) ?? byCode.get(normalizeCode(item.codigo))
-    const price = unitPriceCents(product?.precioUnitarioCentavos)
+    const price = catalogPriceCents(product)
     const quantity = Number(item.cantidad)
     if (price === null || !Number.isSafeInteger(quantity) || quantity <= 0) continue
     const subtotal = price * quantity

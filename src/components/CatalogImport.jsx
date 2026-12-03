@@ -45,6 +45,9 @@ export default function CatalogImport({ onImported }) {
         {Object.entries({ ...preview.counts, conflictos: preview.conflicts.length }).map(([label, count]) =>
           <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl>
+      <p role="status">Precios válidos en el archivo: {preview.prices.valid}
+        {preview.prices.invalid > 0 && <span> · Precios inválidos: {preview.prices.invalid}</span>}
+      </p>
       {preview.reassignedIds.length > 0 && <p>Estos códigos nuevos recibirán IDs nuevos porque los del archivo ya están en uso: {preview.reassignedIds.join(', ')}.</p>}
       {preview.conflicts.length > 0 && <ul>{preview.conflicts.map((conflict) => <li key={conflict}>{conflict}</li>)}</ul>}
       <button className="backup-primary-button" onClick={apply} disabled={busy || preview.conflicts.length > 0}>Aplicar catálogo</button>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { previewCatalog } from '../src/utils/catalog.js'
 import { orderEstimate, orderEstimateLabel } from '../src/utils/orderEstimate.js'
 import { createOrdersPdf } from '../src/utils/generateOrdersPdf.js'
+import { readCatalog } from '../src/database/catalog.js'
 
 const products = [
   { id: 'a', codigo: '001', descripcion: 'Maceta', precioUnitarioCentavos: 1000000 },
@@ -49,4 +50,24 @@ test('order PDF leaves catalog prices and totals out', () => {
   const pdf = createOrdersPdf([order]).output()
   assert.ok(pdf.includes('Maceta'))
   assert.doesNotMatch(pdf, /Total estimado|10\.000|20\.000/)
+})
+
+test('native catalog JSON prices in pesos update by code and already imported prices work', async () => {
+  const legacy = { id: 'local-12', codigo: '12', descripcion: 'Hormix', precio: 3568.68 }
+  const file = new Blob([JSON.stringify({
+    version: 2, data: { productos: [{ ...legacy, id: 'remote-12' }], pedidos: [{ id: 'ignore' }] },
+  })])
+  const rows = await readCatalog(file)
+  const line = { productId: legacy.id, codigo: legacy.codigo, cantidad: 2 }
+  assert.equal(orderEstimate([line], [legacy]).cents, 713736)
+  const result = previewCatalog([legacy], rows)
+  assert.deepEqual(result.conflicts, [])
+  const [updated] = result.changes
+  assert.equal(updated.id, legacy.id)
+  assert.equal(updated.precioUnitarioCentavos, 356868)
+  assert.equal(previewCatalog([updated], rows).changes.length, 0)
+  assert.equal(previewCatalog([updated], [{ codigo: '12', precio: null }]).changes.length, 0)
+  assert.equal(previewCatalog([], [{ ...legacy, precio: 1.005 }]).changes[0].precioUnitarioCentavos, null)
+  assert.equal(orderEstimate([line], [{ ...legacy, precioUnitarioCentavos: null }]).cents, null)
+  assert.equal(orderEstimate([line], [{ ...legacy, precioUnitarioCentavos: 123 }]).cents, 246)
 })

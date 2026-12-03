@@ -1,5 +1,5 @@
 import CatalogImport from '../components/CatalogImport'
-import { normalizeCode, searchProducts, unitPriceCents } from '../utils/catalog'
+import { catalogPriceCents, normalizeCode, searchProducts } from '../utils/catalog'
 import { moneyInput, parseMoney } from '../utils/trips'
 import { useEffect, useState } from 'react'
 
@@ -52,7 +52,7 @@ function Productos({
 
   function openEditProductForm(producto) {
     setEditingProductId(producto.id)
-    const price = unitPriceCents(producto.precioUnitarioCentavos)
+    const price = catalogPriceCents(producto)
 
     setForm({
       codigo: String(producto.codigo ?? ''),
