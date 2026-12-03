@@ -1,10 +1,12 @@
 import CatalogImport from '../components/CatalogImport'
-import { normalizeCode, searchProducts } from '../utils/catalog'
+import { normalizeCode, searchProducts, unitPriceCents } from '../utils/catalog'
+import { moneyInput, parseMoney } from '../utils/trips'
 import { useEffect, useState } from 'react'
 
 const EMPTY_FORM = {
   codigo: '',
   descripcion: '',
+  precio: '',
 }
 
 function Productos({
@@ -50,10 +52,12 @@ function Productos({
 
   function openEditProductForm(producto) {
     setEditingProductId(producto.id)
+    const price = unitPriceCents(producto.precioUnitarioCentavos)
 
     setForm({
       codigo: String(producto.codigo ?? ''),
       descripcion: producto.descripcion || '',
+      precio: price === 0 ? '0' : moneyInput(price),
     })
 
     setShowForm(true)
@@ -93,11 +97,19 @@ function Productos({
       return
     }
 
+    const hasPrice = form.precio.trim() !== ''
+    const precioUnitarioCentavos = hasPrice ? parseMoney(form.precio) : null
+    if (hasPrice && precioUnitarioCentavos === null) {
+      alert('Ingresá un precio válido en pesos, con hasta dos decimales.')
+      return
+    }
+
     const productData = {
       ...productos.find(({ id }) => id === editingProductId),
       id: editingProductId ?? crypto.randomUUID(),
       codigo,
       descripcion,
+      precioUnitarioCentavos,
     }
 
     if (editingProductId != null) {
@@ -151,7 +163,7 @@ function Productos({
         <form className="client-form" onSubmit={handleSubmit}>
           <div className="form-heading">
             <h2>
-              {editingProductId ? 'Editar producto' : 'Agregar producto'}
+              {editingProductId != null ? 'Editar producto' : 'Agregar producto'}
             </h2>
 
             <button
@@ -185,8 +197,19 @@ function Productos({
             />
           </label>
 
+          <label>
+            Precio unitario en pesos (opcional)
+            <input
+              name="precio"
+              inputMode="decimal"
+              value={form.precio}
+              onChange={handleChange}
+              placeholder="Ejemplo: 1.250,50"
+            />
+          </label>
+
           <button className="save-button" type="submit">
-            {editingProductId ? 'Guardar cambios' : 'Guardar producto'}
+            {editingProductId != null ? 'Guardar cambios' : 'Guardar producto'}
           </button>
         </form>
       )}
