@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { deleteItem, getAllItems, getItem, saveItem, STORES, transaction } from '../database/db'
 import TripImport from '../components/TripImport'
+import TripCashCount from '../components/TripCashCount'
+import huerpasLogo from '../assets/huerpas-logo.png?inline'
 import { exportTripPdf } from '../utils/generateTripPdf'
+import { cashCount } from '../utils/tripSettlement'
 import {
   formatMoney, formatPreviousBalance, methods, moneyInput, movementTypes, parseMoney, paymentFields, rowTotals, showPending, tripTotalEntries,
 } from '../utils/trips'
@@ -120,7 +123,7 @@ export default function Viajes({ clientes, onGoHome }) {
   }
 
   function open(kind, item) {
-    const moneyFields = kind === 'trip' ? ['efectivoInicial'] : kind === 'filas' ? Object.keys(paymentFields) : ['importe']
+    const moneyFields = kind === 'trip' ? ['efectivoInicial'] : kind === 'filas' ? Object.keys(paymentFields) : kind === 'arqueo' ? [] : ['importe']
     const value = { ...item }
     for (const key of moneyFields) {
       value[key] = key === 'saldoAnterior' && item[key] === 0 ? '0' : moneyInput(item[key])
@@ -137,6 +140,17 @@ export default function Viajes({ clientes, onGoHome }) {
   async function apply(event) {
     event.preventDefault()
     const { kind, value, moneyFields } = editor
+    if (kind === 'arqueo') {
+      const bills = cashCount(value)
+      const total = bills.reduce((sum, row) => sum + row.subtotal, 0)
+      if (!Number.isSafeInteger(total) || bills.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity < 0)) {
+        setStatus('Revisá las cantidades de billetes ingresadas.')
+        return
+      }
+      const arqueoEfectivo = Object.fromEntries(bills.map(({ denomination, quantity }) => [denomination, quantity]))
+      if (await store({ ...active, arqueoEfectivo }, true)) setEditor(null)
+      return
+    }
     const record = { ...value }
     const unknownBalance = kind === 'filas' && !String(value.saldoAnterior ?? '').trim()
     for (const key of moneyFields) record[key] = parseMoney(record[key], key === 'saldoAnterior')
@@ -172,7 +186,8 @@ export default function Viajes({ clientes, onGoHome }) {
     const numeric = { inputMode: 'decimal', placeholder: '0,00' }
     return <form className="client-form trip-editor" onSubmit={apply}>
       <fieldset disabled={busy} className="plain-fields">
-        <h2>{kind === 'trip' ? 'Datos del viaje' : kind === 'filas' ? 'Fila de reparto' : 'Movimiento de caja'}</h2>
+        <h2>{kind === 'trip' ? 'Datos del viaje' : kind === 'filas' ? 'Fila de reparto' : kind === 'arqueo' ? 'Arqueo de efectivo' : 'Movimiento de caja'}</h2>
+        {kind === 'arqueo' && <TripCashCount counts={value} onChange={edit} />}
         {kind === 'trip' && <>
           {bind('Destino o zona', 'destino', { required: true })}
           {bind('Fecha', 'fecha', { type: 'date', required: true })}
@@ -225,7 +240,7 @@ export default function Viajes({ clientes, onGoHome }) {
     </form>
   }
 
-  const report = (share) => exportTripPdf(active, share).catch((error) => {
+  const report = (share) => exportTripPdf(active, share, huerpasLogo).catch((error) => {
     if (error.name !== 'AbortError') setStatus(error.message)
   })
 
@@ -253,6 +268,7 @@ export default function Viajes({ clientes, onGoHome }) {
       <div className="trip-actions">
         <button className="edit-button" disabled={busy} onClick={() => open('trip', active)}>Editar viaje</button>
         <button className="edit-button" disabled={busy} onClick={() => store({ ...active, archivado: !active.archivado })}>{active.archivado ? 'Reactivar' : 'Archivar'}</button>
+        <button className="edit-button" disabled={busy} onClick={() => open('arqueo', active.arqueoEfectivo ?? {})}>Arqueo de efectivo</button>
         <button className="edit-button" onClick={() => report(false)}>Descargar PDF</button>
         {navigator.share && <button className="edit-button" onClick={() => report(true)}>Compartir PDF</button>}
       </div>

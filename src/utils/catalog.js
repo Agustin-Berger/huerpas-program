@@ -6,6 +6,10 @@ export function normalizeCode(value) {
   return String(value ?? '').trim().toLowerCase()
 }
 
+export function unitPriceCents(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
 export function searchProducts(products, query) {
   const code = normalizeCode(query)
   if (!code) return products
@@ -58,15 +62,22 @@ export function previewCatalog(current, incoming) {
     if (validId) incomingIds.add(row.id)
     const existing = previous.get(code)?.[0]
     const description = row.descripcion
+    const hasPrice = Object.hasOwn(row, 'precioUnitarioCentavos')
+    const price = unitPriceCents(row.precioUnitarioCentavos)
     if ((description !== undefined || !existing) && (typeof description !== 'string' || !description.trim())) {
       conflicts.push(`${label}: descripción vacía o inválida.`)
       return
     }
     if (existing) {
-      if (description === undefined || existing.descripcion === description.trim()) counts['sin cambios']++
+      const nextDescription = description?.trim() ?? existing.descripcion
+      const changedPrice = hasPrice && price !== (existing.precioUnitarioCentavos ?? null)
+      if (nextDescription === existing.descripcion && !changedPrice) counts['sin cambios']++
       else {
         counts.modificados++
-        changes.push({ ...existing, descripcion: description.trim() })
+        changes.push({
+          ...existing, descripcion: nextDescription,
+          ...(hasPrice && { precioUnitarioCentavos: price }),
+        })
       }
       return
     }
@@ -74,7 +85,10 @@ export function previewCatalog(current, incoming) {
     if (validId && !keepId) reassignedIds.push(String(rawCode))
     if (keepId) ids.add(row.id)
     counts.nuevos++
-    changes.push({ ...row, id: keepId ? row.id : undefined, codigo: String(rawCode).trim(), descripcion: description.trim() })
+    changes.push({
+      ...row, id: keepId ? row.id : undefined, codigo: String(rawCode).trim(), descripcion: description.trim(),
+      ...(hasPrice && { precioUnitarioCentavos: price }),
+    })
   })
   counts.conservados = current.filter((product) => !seen.has(normalizeCode(product.codigo))).length
   return { counts, conflicts, changes, reassignedIds }

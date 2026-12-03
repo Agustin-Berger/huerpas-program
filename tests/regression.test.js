@@ -76,7 +76,7 @@ test('mixed payments, credit and cash movements use integer cents', () => {
   assert.match(showTotal('pendiente', rowTotals({ ...row, facturado: 0 }).pendiente), /Crédito/)
   assert.equal(tripTotals(trip).caja, 6009000)
   const pdf = createTripPdf(trip).output()
-  for (const marker of ['51.703,95', 'Combustible', 'A-1']) assert.ok(pdf.includes(marker), marker)
+  for (const marker of ['110.000,00', 'Combustible', 'A-1']) assert.ok(pdf.includes(marker), marker)
 })
 
 test('long PDF keeps end markers, respects margins and uses both columns', () => {

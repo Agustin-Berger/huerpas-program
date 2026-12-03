@@ -4,6 +4,7 @@ import SeedPicker from '../components/SeedPicker'
 import { getItem, saveItem, STORES } from '../database/db'
 import { normalizeCode, normalizeText, searchProducts } from '../utils/catalog'
 import { mergeOrderItems, seedEntries, totalQuantity } from '../utils/orders'
+import { orderEstimate, orderEstimateLabel } from '../utils/orderEstimate'
 
 export default function NuevoPedido({ clientes, productos, pedidoEditando, semillas, onSaveOrder, onGoHome, onFinish }) {
   const [client, setClient] = useState(() => pedidoEditando && (
@@ -47,6 +48,7 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
   const [review, setReview] = useState(false)
   const [editing, setEditing] = useState(null)
   const [picker, setPicker] = useState(null)
+  const [noting, setNoting] = useState(null)
   const seedProductId = semillas.find(({ id }) => id === 'producto')?.productId
   const varieties = semillas.filter(({ id, reemplazadaPor }) => id !== 'producto' && !reemplazadaPor)
 
@@ -111,6 +113,14 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
     return draft.selected.find(({ id }) => id === product.id)
   }
 
+  function note(productId, value) {
+    const notes = { ...current.current.notes }
+    const key = JSON.stringify(productId)
+    if (value) notes[key] = value
+    else delete notes[key]
+    update({ notes })
+  }
+
   function openProduct(product) {
     const entry = chosen(product)
     if (product.id === seedProductId || entry?.variedades) {
@@ -122,7 +132,14 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
     await persist(async () => {
       const base = current.current
       if (!base.selected.length) return
-      const next = { ...base, selected: [], items: mergeOrderItems(base.items, base.selected, seedProductId) }
+      const notes = { ...base.notes }
+      const entries = base.selected.map((entry) => {
+        const key = JSON.stringify(entry.id)
+        const aclaracion = notes[key] ?? ''
+        delete notes[key]
+        return { ...entry, aclaracion }
+      })
+      const next = { ...base, selected: [], notes, items: mergeOrderItems(base.items, entries, seedProductId) }
       await saveItem(STORES.BORRADORES, next)
       current.current = next
       setDraft(next)
@@ -170,6 +187,7 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
   const emptyMessage = review
     ? 'La selección está vacía.'
     : hasSearch ? 'No encontramos productos.' : 'Ingresá un código o descripción para buscar artículos'
+  const estimateItems = draft?.items.map((item) => editing?.id === item.id ? editing : item) ?? []
 
   return <main className="page order-workspace">
     <header className="page-header">
@@ -197,6 +215,7 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
         <div className="selection-grid">
           {visible.map((product) => {
             const entry = chosen(product)
+            const clarification = draft.notes?.[JSON.stringify(product.id)] ?? ''
             const special = product.id === seedProductId || Boolean(entry?.variedades)
             return <article key={product.id} className={`selection-card ${entry ? 'chosen' : ''}`}>
               <button className="product-name" onClick={() => openProduct(product)} aria-pressed={Boolean(entry)}>
@@ -205,6 +224,14 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
               {special
                 ? <button className="edit-button" onClick={() => openProduct(product)}>Variedades · {entry?.cantidad ?? 0}</button>
                 : <Quantity label={String(product.codigo)} value={entry?.cantidad ?? 0} onChange={(value) => select(product, value)} />}
+              <div className="quick-note">
+                <button type="button" className="edit-button" aria-label={`Aclaración de ${product.codigo}`}
+                  aria-expanded={noting === product.id} onClick={() => setNoting(noting === product.id ? null : product.id)}>✎</button>
+                {clarification && noting !== product.id && <small>{clarification}</small>}
+              </div>
+              {noting === product.id && <label className="quick-note-field">Aclaración opcional
+                <textarea rows="2" value={clarification} onChange={(event) => note(product.id, event.target.value)} />
+              </label>}
             </article>
           })}
         </div>
@@ -245,7 +272,12 @@ function OrderDraft({ client, productos, pedidoEditando, semillas, onSaveOrder, 
       <label className="general-observation">Observación general
         <textarea rows="3" value={draft.observation} onChange={(event) => update({ observation: event.target.value })} />
       </label>
-      <button className="save-order-button" onClick={saveOrder} disabled={Boolean(editing || picker)}>Guardar pedido</button>
+      <div className="order-checkout">
+        <p className="order-estimate" aria-live="polite">
+          {estimateItems.length > 0 ? orderEstimateLabel(orderEstimate(estimateItems, productos)) : 'Total estimado: —'}
+        </p>
+        <button className="save-order-button" onClick={saveOrder} disabled={Boolean(editing || picker)}>Guardar pedido</button>
+      </div>
       {!picker && <section className="selection-bar" aria-label="Selección de productos">
         <strong aria-live="polite">{draft.selected.length} productos · {totalQuantity(draft.selected)} unidades</strong>
         <div className="selection-actions">

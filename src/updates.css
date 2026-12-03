@@ -111,3 +111,16 @@
 @media (min-width: 700px) {
   .selection-actions .add-product-button { flex-basis: auto; }
 }
+
+.quick-note { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.quick-note small { overflow-wrap: anywhere; }
+.quick-note-field { font-size: .85rem; }
+.quick-note-field textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.cash-count-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.cash-count-table th, .cash-count-table td { padding: 3px; border-bottom: 1px solid #d6e4d9; text-align: right; }
+.cash-count-table th:first-child { text-align: left; }
+.cash-count-table input { max-width: 5rem; width: 100%; min-height: 40px; text-align: right; }
+
+.order-checkout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.order-estimate { flex: 1 1 145px; margin: 0; color: #2f6b43; font-size: .9rem; font-weight: 600; }
+.order-checkout .save-order-button { flex: 1 1 155px; width: auto; margin-top: 0; }

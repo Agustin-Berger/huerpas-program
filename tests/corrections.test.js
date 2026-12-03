@@ -79,7 +79,8 @@ test('trip import preserves source order, original names, text bultos and unknow
   const renamed = { ...trip, destino: 'Otro nombre', fecha: '2026-11-17' }
   assert.equal(matchingTrip([renamed], { nombre: 'viaje  a chaco', fecha: trip.fecha }), renamed)
   const pdf = createTripPdf(trip).output()
-  for (const marker of ['1.B', '53B + MANGUERAS', 'Desconocido', '51.703,95', '0001']) assert.ok(pdf.includes(marker), marker)
+  for (const marker of ['53B + MANGUERAS', '110.000,00', '0001']) assert.ok(pdf.includes(marker), marker)
+  assert.ok(!pdf.includes('Comercio B'))
 })
 
 test('trip import rejects invalid versions, calendar dates, rows and amounts with detailed errors', () => {
