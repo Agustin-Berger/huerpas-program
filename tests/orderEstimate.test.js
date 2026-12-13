@@ -29,7 +29,21 @@ test('absent, invalid and ambiguous prices stay unknown, and legacy lines fall b
   assert.equal(orderEstimate(items, [{ ...products[0], precioUnitarioCentavos: '100' }]).cents, null)
   const legacy = [{ codigo: '001', cantidad: 1 }]
   assert.equal(orderEstimate(legacy, products).cents, 1000000)
-  assert.equal(orderEstimate(legacy, [...products, { ...products[0], id: 'dup' }]).cents, null)
+  assert.equal(orderEstimate(legacy, [...products, { ...products[0], id: 'dup', precioUnitarioCentavos: 1 }]).cents, null)
+})
+
+test('old drafts resolve a price saved on another record with the same code', () => {
+  const old = { id: 'old', codigo: '001', descripcion: 'Maceta' }
+  const catalog = [old, ...products]
+  const draft = [{ productId: old.id, codigo: '001', cantidad: 2 }, { productId: 'b', codigo: '002', cantidad: 3 }]
+  const verified = catalog.map((item) => item.id === 'a' ? { ...item, precioUnitarioCentavos: 150000 }
+    : item.id === 'b' ? { ...item, precioUnitarioCentavos: 200000 } : item)
+  assert.equal(orderEstimate(draft, verified).cents, 900000)
+  const edited = { ...draft[0], cantidad: 4 }
+  assert.equal(orderEstimate([edited, draft[1]], verified).cents, 1200000)
+  assert.equal(orderEstimate([edited], verified).cents, 600000)
+  assert.equal(orderEstimate([{ ...draft[0], productId: 'b' }], verified).cents, 300000)
+  assert.equal(orderEstimate([edited], [...verified, { ...old, id: 'conflict', precioUnitarioCentavos: 140000 }]).cents, null)
 })
 
 test('old catalog imports preserve known prices, and price updates match by code without changing IDs', () => {

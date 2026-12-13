@@ -120,19 +120,17 @@ function App() {
     ).catch(console.error)
   }
 
-  function addProduct(newProduct) {
+  async function addProduct(newProduct) {
+    await saveItem(STORES.PRODUCTOS, newProduct)
     setProductos((currentProducts) => [
       ...currentProducts,
       newProduct,
     ])
 
-    saveItem(
-      STORES.PRODUCTOS,
-      newProduct,
-    ).catch(console.error)
   }
 
-  function updateProduct(updatedProduct) {
+  async function updateProduct(updatedProduct) {
+    await saveItem(STORES.PRODUCTOS, updatedProduct)
     setProductos((currentProducts) =>
       currentProducts.map((producto) =>
         producto.id === updatedProduct.id
@@ -141,10 +139,6 @@ function App() {
       ),
     )
 
-    saveItem(
-      STORES.PRODUCTOS,
-      updatedProduct,
-    ).catch(console.error)
   }
 
   function deleteProduct(productId) {

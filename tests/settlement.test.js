@@ -57,6 +57,21 @@ test('trip PDF paginates with repeated columns and includes check references and
   assert.ok(!empty.includes('Arqueo de efectivo'))
 })
 
+test('a typical trip shares pages across sections and an oversized row keeps every check', () => {
+  const logo = readFileSync(new URL('../src/assets/huerpas-logo.png', import.meta.url))
+  const logoUrl = 'data:image/png;base64,' + logo.toString('base64')
+  const typical = createTripPdf(trip, logoUrl)
+  assert.ok(typical.getNumberOfPages() <= 2)
+  const firstPage = typical.internal.pages[1].join('\n')
+  assert.match(firstPage, /Detalle de cobranzas/)
+  assert.match(firstPage, /Movimientos de caja/)
+  assert.match(firstPage, /Rendici.n a la empresa/)
+  const checks = Array.from({ length: 90 }, (_, index) => ['CHEQUE-' + index, 30])
+  const long = createTripPdf({ ...trip, filas: [payment('Cliente largo', 0, 0, checks)] }, logoUrl)
+  assert.ok(long.getNumberOfPages() >= 3)
+  for (const [check] of checks) assert.equal(long.output().split(check + ':').length, 2)
+})
+
 test('distinct notes stay on distinct lines and identical notes merge without losing order PDF detail', () => {
   const product = { id: 'p', codigo: '3', descripcion: 'Maceta', cantidad: 2 }
   const choices = ['Color rojo', 'Color azul', 'Color rojo', ''].map((aclaracion) => ({ ...product, aclaracion }))

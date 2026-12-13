@@ -22,6 +22,8 @@ function Productos({
   const [editingProductId, setEditingProductId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [notification, setNotification] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const productosFiltrados = searchProducts(productos, search)
 
@@ -68,10 +70,12 @@ function Productos({
     setEditingProductId(null)
     setForm(EMPTY_FORM)
     setShowForm(false)
+    setSaveError('')
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (saving) return
 
     const codigo = form.codigo.trim()
     const descripcion = form.descripcion.trim()
@@ -86,7 +90,8 @@ function Productos({
       return
     }
 
-    const codigoDuplicado = productos.some(
+    const previous = productos.find(({ id }) => id === editingProductId)
+    const codigoDuplicado = normalizeCode(previous?.codigo) !== normalizeCode(codigo) && productos.some(
       (producto) =>
         normalizeCode(producto.codigo) === normalizeCode(codigo) &&
         producto.id !== editingProductId,
@@ -105,22 +110,29 @@ function Productos({
     }
 
     const productData = {
-      ...productos.find(({ id }) => id === editingProductId),
+      ...previous,
       id: editingProductId ?? crypto.randomUUID(),
       codigo,
       descripcion,
       precioUnitarioCentavos,
     }
 
-    if (editingProductId != null) {
-      onUpdateProduct(productData)
-      setNotification('Producto actualizado correctamente')
-    } else {
-      onAddProduct(productData)
-      setNotification('Producto guardado correctamente')
+    setSaving(true)
+    setSaveError('')
+    try {
+      if (editingProductId != null) {
+        await onUpdateProduct(productData)
+        setNotification('Producto actualizado correctamente')
+      } else {
+        await onAddProduct(productData)
+        setNotification('Producto guardado correctamente')
+      }
+      closeForm()
+    } catch (error) {
+      setSaveError(`No se pudo guardar el producto. ${error.message}`)
+    } finally {
+      setSaving(false)
     }
-
-    closeForm()
   }
 
   return (
@@ -170,6 +182,7 @@ function Productos({
               className="close-form-button"
               type="button"
               onClick={closeForm}
+              disabled={saving}
               aria-label="Cerrar formulario"
             >
               ×
@@ -208,7 +221,8 @@ function Productos({
             />
           </label>
 
-          <button className="save-button" type="submit">
+          {saveError && <p role="alert">{saveError}</p>}
+          <button className="save-button" type="submit" disabled={saving}>
             {editingProductId != null ? 'Guardar cambios' : 'Guardar producto'}
           </button>
         </form>

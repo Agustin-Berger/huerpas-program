@@ -9,8 +9,12 @@ export function createTripPdf(trip, logo) {
   const bottom = 195
   const green = '#2f6b43'
   const lineHeight = 3.6
+  const rowPadding = 1.8
+  const sectionHeadingHeight = 6
+  const rowHeight = (lines) => lines * lineHeight + rowPadding
   const logoSize = logo ? doc.getImageProperties(logo) : null
-  const logoHeight = 30
+  const logoHeight = 24
+  const bodyTop = logoSize ? 27 : 24
   const logoWidth = logoSize ? logoHeight * logoSize.width / logoSize.height : 0
   const titleX = logoSize ? left + logoWidth + 4 : left
   const titleWidth = left + width - titleX
@@ -23,7 +27,7 @@ export function createTripPdf(trip, logo) {
     doc.text(trip.fecha, left + width, 12, { align: 'right' })
     doc.setTextColor(25).setFontSize(13)
     doc.text(doc.splitTextToSize('Rendición · ' + trip.destino, titleWidth)[0], titleX, 19)
-    y = logoSize ? 34 : 24
+    y = bodyTop
   }
 
   function newPage() {
@@ -42,22 +46,22 @@ export function createTripPdf(trip, logo) {
     }
   }
 
-  function table(title, columns, rows, tableWidth = width) {
+  function table(title, columns, rows, { tableWidth = width, tableX = left, keepTail = 0 } = {}) {
     const widths = columns.map((column) => column.width)
     const headings = columns.map((column) => column.label)
 
     function draw(cells, { header = false, bold = false, alternate = false } = {}) {
-      const height = Math.max(...cells.map((lines) => lines.length)) * lineHeight + 3.2
+      const height = rowHeight(Math.max(...cells.map((lines) => lines.length)))
       doc.setFillColor(header ? green : alternate ? '#eff6f0' : '#ffffff')
-      doc.rect(left, y, tableWidth, height, 'F')
+      doc.rect(tableX, y, tableWidth, height, 'F')
       doc.setDrawColor('#d6e4d9').setLineWidth(0.15)
-      doc.line(left, y + height, left + tableWidth, y + height)
+      doc.line(tableX, y + height, tableX + tableWidth, y + height)
       doc.setTextColor(header ? '#ffffff' : '#192d20').setFont('helvetica', header || bold ? 'bold' : 'normal').setFontSize(8)
-      let x = left
+      let x = tableX
       cells.forEach((lines, index) => {
         const right = columns[index].right
         for (let line = 0; line < lines.length; line++) {
-          doc.text(lines[line], right ? x + widths[index] - 2 : x + 2, y + 4 + line * lineHeight,
+          doc.text(lines[line], right ? x + widths[index] - 2 : x + 2, y + 3.7 + line * lineHeight,
             { align: right ? 'right' : 'left' })
         }
         x += widths[index]
@@ -67,19 +71,30 @@ export function createTripPdf(trip, logo) {
 
     function heading() {
       doc.setTextColor(green).setFont('helvetica', 'bold').setFontSize(10)
-      doc.text(title, left, y + 4)
-      y += 6
+      doc.text(title, tableX, y + 4)
+      y += sectionHeadingHeight
       draw(headings.map((value) => [value]), { header: true })
     }
 
-    if (y + 24 > bottom) newPage()
-    heading()
-    rows.forEach(({ values, bold }, index) => {
+    const cells = rows.map(({ values, bold }) => {
       doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(8)
-      const wrapped = values.map((value, column) => doc.splitTextToSize(String(value ?? ''), widths[column] - 4))
-      const longest = Math.max(...wrapped.map((lines) => lines.length))
-      const available = () => Math.floor((bottom - y - 3.2) / lineHeight)
-      if (longest > available()) { newPage(); heading() }
+      return values.map((value, column) => doc.splitTextToSize(String(value ?? ''), widths[column] - 4))
+    })
+    const linesIn = (row) => Math.max(1, ...row.map((lines) => lines.length))
+    const headerHeight = sectionHeadingHeight + rowHeight(1)
+    const pageBody = bottom - bodyTop - headerHeight
+    const firstHeight = rowHeight(linesIn(cells[0] ?? []))
+    if (y + headerHeight + Math.min(firstHeight, pageBody) > bottom) newPage()
+    heading()
+    rows.forEach(({ bold }, index) => {
+      const wrapped = cells[index]
+      const longest = linesIn(wrapped)
+      const available = () => Math.floor((bottom - y - rowPadding) / lineHeight)
+      if (keepTail && index === rows.length - keepTail) {
+        const tailHeight = cells.slice(index).reduce((sum, row) => sum + rowHeight(linesIn(row)), 0)
+        if (y + tailHeight > bottom && tailHeight <= pageBody) { newPage(); heading() }
+      }
+      if (longest > available() && (rowHeight(longest) <= pageBody || available() < 1)) { newPage(); heading() }
       let start = 0
       while (start < longest) {
         const take = Math.min(available(), longest - start)
@@ -88,7 +103,7 @@ export function createTripPdf(trip, logo) {
         if (start < longest) { newPage(); heading() }
       }
     })
-    y += 5
+    y += 2
   }
 
   pageHeading()
@@ -126,6 +141,8 @@ export function createTripPdf(trip, logo) {
     ] })))
   }
 
+  const closingPage = doc.getNumberOfPages()
+  const closingTop = y
   table('Rendición a la empresa', [{ label: 'Concepto', width: 108 }, moneyColumn('Importe', 46)], [
     ['Cobranzas en efectivo', report.cash], ['Cobranzas en cheques', report.checks],
     ['Cobranzas por transferencia', report.transfer], ['Total cobrado', report.paid, true],
@@ -134,18 +151,23 @@ export function createTripPdf(trip, logo) {
     ['Ingresos de caja en efectivo', report.cashIncome], ['Gastos pagados en efectivo', -report.cashExpenses],
     ['Efectivo a rendir', report.cashDue, true], ['Cheques a rendir', report.checks, true],
     ['Total a rendir a la empresa', report.physicalDue, true],
-  ].map(([label, value, bold]) => ({ bold, values: [label, formatMoney(value)] })), 154)
+  ].map(([label, value, bold]) => ({ bold, values: [label, formatMoney(value)] })), { tableWidth: 154, keepTail: 3 })
 
   if (trip.arqueoEfectivo != null) {
     const counted = cashCount(trip.arqueoEfectivo)
+    const closingEnd = y
+    const sideBySide = doc.getNumberOfPages() === closingPage &&
+      closingTop + sectionHeadingHeight + rowHeight(1) * (counted.length + 2) <= bottom
+    if (sideBySide) y = closingTop
     table('Arqueo de efectivo', [
-      { label: 'Denominación', width: 62 }, moneyColumn('Cantidad', 36), moneyColumn('Subtotal', 56),
+      { label: 'Denominación', width: 48 }, moneyColumn('Cantidad', 22), moneyColumn('Subtotal', 47),
     ], [
       ...counted.map(({ denomination, quantity, subtotal }) => ({
         values: [formatMoney(denomination * 100), quantity, formatMoney(subtotal)],
       })),
       { bold: true, values: ['Efectivo contado', '', formatMoney(counted.reduce((sum, row) => sum + row.subtotal, 0))] },
-    ], 154)
+    ], { tableWidth: 117, tableX: sideBySide ? left + 160 : left })
+    if (sideBySide) y = Math.max(y, closingEnd)
   }
 
   const pages = doc.getNumberOfPages()
